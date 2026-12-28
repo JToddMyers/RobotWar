@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RobotWar</title>
+<meta name="claude:search" content="RobotWar is a programming game. Five small scrap-metal robots with cannons fight in a square arena, and the player edits the short program that drives each one or writes and saves new robots, then watches the battle or runs 100 battles to compare win rates. It has a yellow machine-panel look with a concrete arena, a code editor and a language guide. Similar to classic robot programming and tank battle games.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;500;700&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f4b92f;--ink:#1f1a14;--panel:#fff6dc;--deep:#1f1a14;--red:#c92a1e;--line:#1f1a1433;--mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Saira,'Segoe UI',system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,2.5vw)}
+h1,h2{font-family:'Saira Stencil One',Saira,Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+h3{margin:0 0 6px;font-size:18px}
+button,select,input{font:500 16px Saira,system-ui,sans-serif;color:var(--ink);min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--panel);padding:0 14px}
+button{cursor:pointer}button:hover{background:#fff}button:disabled{opacity:.5;cursor:default}
+button.go{background:var(--red);color:#fff}button.go:hover{background:#a81f15}
+:focus-visible{outline:3px solid #1f5fd0;outline-offset:2px}
+code{font-family:var(--mono);font-size:.9em;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding-block:16px}
+h1{font-size:clamp(34px,5vw,48px)}
+header p{margin:0;flex:1 1 260px;max-width:52ch}
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start;padding-bottom:36px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.arena{background:var(--deep);border-radius:10px;padding:10px;color:#fff6dc}
+.screen{position:relative}
+canvas{display:block;width:100%;aspect-ratio:1;border-radius:4px;background:#cbc4b4}
+#banner{position:absolute;inset:auto 0 12% 0;margin:auto;width:fit-content;max-width:90%;background:var(--panel);color:var(--ink);border:3px solid var(--ink);border-radius:8px;padding:10px 22px;text-align:center;font:400 26px/1.15 'Saira Stencil One',Saira,sans-serif}
+#banner[hidden]{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding-top:10px;align-items:center}
+.bar label{display:flex;align-items:center;gap:8px}
+#turn{margin-left:auto;font-variant-numeric:tabular-nums}
+.series{margin-top:16px}
+.series .top{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.series p{margin:0}
+.win{display:grid;grid-template-columns:7.5em 1fr 3.2em;gap:10px;align-items:center;padding:3px 0}
+.win span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.win i{display:block;height:16px;border-radius:2px}
+.win b{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>RobotWar</h1>
+  <p>Five robots, one arena, last one running wins. You don't drive them. You write their programs.</p>
+</header>
+<main>
+<section aria-label="Arena">
+  <div class="arena">
+    <div class="screen"><canvas id="cv" role="img" aria-label="Square arena seen from above with five robots"></canvas><div id="banner" role="status" hidden></div></div>
+    <div class="bar">
+      <button id="play" class="go">Pause</button>
+      <button id="step">Step</button>
+      <button id="fresh">New battle</button>
+      <label for="speed">Speed <select id="speed"><option value="420">Slow</option><option value="200" selected>Normal</option><option value="60">Fast</option></select></label>
+      <label for="vol">Sound <select id="vol"><option value="0">Off</option><option value="0.18">Low</option><option value="0.4" selected>Medium</option><option value="0.8">High</option></select></label>
+      <span id="turn">Turn 0</span>
+    </div>
+  </div>
+  <div class="series">
+    <div class="top"><h3 id="sh">Wins in 100 battles</h3><button id="run100">Run 100 battles</button></div>
+    <div id="wins"></div>
+    <p id="snote"></p>
+  </div>
+</section>
+
+<style>
+.bots{display:grid;gap:4px;margin-bottom:14px}
+.bot{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,1.2fr) 2.4em;gap:10px;align-items:center;text-align:left;width:100%;border-color:transparent;background:transparent}
+.bot:hover{background:#fff6dc80}
+.bot[aria-pressed=true]{background:var(--panel);border-color:var(--ink)}
+.bot .sw{width:18px;height:18px;border-radius:50%;border:2px solid var(--ink)}
+.bot .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bot .hp{height:12px;background:#1f1a1430;border-radius:2px;overflow:hidden}
+.bot .hp i{display:block;height:100%}
+.bot .n{text-align:right;font-variant-numeric:tabular-nums}
+.bot.dead .nm{text-decoration:line-through;opacity:.65}
+.ed{background:var(--panel);border:2px solid var(--ink);border-radius:10px;padding:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.row label{display:grid;font-size:14px;flex:1 1 150px}
+.row input,.row select{width:100%}
+.code{display:flex;margin:12px 0 8px;border:2px solid var(--ink);border-radius:6px;background:#1f1a14;overflow:hidden;height:330px}
+.code pre,.code textarea{font:16px/24px var(--mono);margin:0;padding:10px 8px;border:0}
+.code pre{color:#a3967f;text-align:right;overflow:hidden;flex:none;min-width:42px;user-select:none}
+.code pre b{color:#1f1a14;background:#ff8d7e;display:block;font-weight:700}
+.code pre span{display:block}
+.code textarea{flex:1;resize:none;background:transparent;color:#fff6dc;white-space:pre;overflow:auto;outline-offset:-4px;tab-size:2}
+#swap{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:12px 0 0}#swap[hidden]{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;font-size:14px}
+.chips button{text-align:left;font:13px var(--mono);padding:0 10px;border-width:1px}
+#where{margin:10px 0 0;font-size:15px}#where:empty{display:none}
+#errs{margin:0 0 10px;min-height:24px;font-size:15px}
+#errs.bad{color:#a81f15;font-weight:500}
+#live{display:flex;flex-wrap:wrap;gap:4px 16px;font:14px/1.5 var(--mono);border-top:2px solid var(--line);margin-top:12px;padding-top:10px;font-variant-numeric:tabular-nums}
+</style>
+<section aria-label="Robots and programs">
+  <div class="bots" id="bots"></div>
+  <div class="ed">
+    <div class="row">
+      <label for="name">Robot name<input id="name" maxlength="14" autocomplete="off"></label>
+      <label for="preset">Load a robot<select id="preset"></select></label>
+      <button id="make">New robot</button>
+    </div>
+    <p id="swap" role="status" hidden><span></span> <button id="back"></button></p>
+    <div class="code"><pre id="gut" aria-hidden="true"></pre><textarea id="src" aria-label="Robot program" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>
+    <div class="chips" role="group" aria-label="Add a line"><span>Add a line:</span></div>
+    <p id="errs" role="status"></p>
+    <div class="row">
+      <button id="deploy" class="go">Battle with this code</button>
+      <button id="save">Save robot</button>
+      <button id="copy">Copy</button>
+      <button id="undo">Undo changes</button>
+      <button id="del" hidden>Delete</button>
+    </div>
+    <p id="where" role="status"></p>
+    <div id="live" aria-label="Live readings from this robot"></div>
+  </div>
+</section>
+</main>
+</div>
+
+<style>
+.guide{background:var(--deep);color:#fff6dc;padding-block:40px}
+.guide h2{font-size:34px;margin-bottom:8px}
+.guide .lead{max-width:66ch;margin:0 0 26px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:30px 44px}
+dl{margin:0}dt{font:700 15px/1.5 var(--mono);color:#ffd15c;margin-top:12px}dd{margin:0}
+.guide ul{margin:0;padding-left:1.1em}.guide li{margin:6px 0}
+.guide svg{display:block;width:100%;max-width:300px;margin:4px 0 12px}
+.guide pre{font:15px/1.6 var(--mono);background:#352d22;border-radius:6px;padding:12px;margin:6px 0 10px;overflow-x:auto}
+</style>
+<section class="guide"><div class="wrap">
+  <h2>The robot language</h2>
+  <p class="lead">Every turn, each robot runs its whole program once, top to bottom, one instruction per line. Capitals don't matter. Anything after a <code>#</code> is a note to yourself.</p>
+  <div class="cols">
+    <div>
+      <h3>Instructions</h3>
+      <dl>
+        <dt>TURRET 90</dt><dd>Point the turret at 90 degrees.</dd>
+        <dt>TURRET +5 &nbsp;or just&nbsp; +5</dt><dd>Turn the turret 5 degrees clockwise. Use <code>-5</code> for counterclockwise.</dd>
+        <dt>PING</dt><dd>Look along the turret. Sets <code>RANGE</code> to the distance of the nearest robot, or -1 if there is none.</dd>
+        <dt>FIRE(RANGE)</dt><dd>Lob a shell along the turret. It lands at that distance.</dd>
+        <dt>MOVE(180, 5)</dt><dd>Drive in a direction at a speed up to 5. <code>MOVE(180)</code> means full speed.</dd>
+        <dt>IF RANGE&gt;0 THEN FIRE(RANGE)</dt><dd>Do something only when it's true. Compare with <code>&gt; &lt; = &gt;= &lt;= &lt;&gt;</code>.</dd>
+        <dt>IF RANGE=-1 AND X&lt;5 THEN MOVE(90,5)</dt><dd><code>AND</code> needs both tests to be true. <code>OR</code> needs at least one.</dd>
+        <dt>IF RANGE=-1 AND X&lt;5 THEN MOVE(90,5) ELSE MOVE(180,5)</dt><dd>Do the <code>ELSE</code> part when the test isn't true. Keep it all on one line.</dd>
+        <dt>DIR = 90</dt><dd>Remember a number under any name you like. It keeps its value between turns and starts at 0.</dd>
+      </dl>
+    </div>
+    <div>
+      <h3>Readings</h3>
+      <dl>
+        <dt>X &nbsp; Y</dt><dd>Where the robot is, from 0 to 100.</dd>
+        <dt>TURRET</dt><dd>Where the turret points, from 0 to 359.</dd>
+        <dt>RANGE</dt><dd>The result of the last ping: a distance, or -1 if it saw nothing.</dd>
+        <dt>HEALTH</dt><dd>Starts at 100. At 0 the robot is out.</dd>
+        <dt>CRASH</dt><dd>The direction of the robot this one ran into on its last move, from 0 to 359, or -1 if it didn't hit one. To back away, use <code>IF CRASH&gt;=0 THEN MOVE(CRASH+180)</code>. Walls don't count.</dd>
+        <dt>RANDOM(360)</dt><dd>A random whole number from 0 to 359.</dd>
+      </dl>
+      <h3 style="margin-top:22px">A complete robot</h3>
+      <pre>PING
+IF RANGE&gt;0 THEN FIRE(RANGE) ELSE TURRET +7</pre>
+      <p style="margin:0">It sweeps until it sees something, then holds still and shoots.</p>
+    </div>
+    <div>
+      <h3>Directions</h3>
+      <svg viewBox="0 0 300 200" role="img" aria-label="Arena map: X runs left to right, Y runs top to bottom, 0 degrees is up, 90 right, 180 down, 270 left">
+        <rect x="60" y="22" width="156" height="156" fill="#cbc4b4"/>
+        <path d="M138 50V150M88 100H188" stroke="#1f1a14" stroke-width="3"/><path d="M138 42l7 13h-14zM138 158l7-13h-14zM80 100l13-7v14zM196 100l-13-7v14z" fill="#c92a1e"/>
+        <g fill="#1f1a14" font-family="Saira,sans-serif" font-weight="700" font-size="14"><text x="148" y="50">0</text><text x="170" y="90">90</text><text x="148" y="162">180</text><text x="80" y="90">270</text></g>
+        <g fill="#fff6dc" font-family="Saira,sans-serif" font-size="14"><text x="52" y="16" text-anchor="end">0, 0</text><text x="222" y="28">X = 100</text><text x="52" y="178" text-anchor="end">Y = 100</text></g>
+      </svg>
+      <h3>Rules of the arena</h3>
+      <ul id="rules"></ul>
+    </div>
+  </div>
+</div></section>
+
+<script>
+/*ENGINE*/
+const CFG={hp:100,body:3.5,beam:3,shell:75,blast:9,dmg:28,reload:4,limit:1000};
+const D2R=Math.PI/180,mod=a=>((a%360)+360)%360,fin=n=>Number.isFinite(n)?n:0;
+const READ={X:r=>r.x,Y:r=>r.y,TURRET:r=>r.turret,RANGE:r=>r.range,HEALTH:r=>r.hp,CRASH:r=>r.crash};
+const WORDS=new Set(['IF','THEN','ELSE','AND','OR','NOT','PING','RADAR','FIRE','MOVE','RANDOM','TURRET','X','Y','RANGE','HEALTH','CRASH','TRUE','FALSE']);
+
+// Turns program text into a list of functions, one per line, plus readable errors.
+function compile(src){
+  const out=[],errors=[],reads=[],sets=new Set();
+  src.split('\n').slice(0,300).forEach((raw,i)=>{
+    const text=raw.replace(/(#|\/\/|').*$/,'').trim();
+    if(!text)return;
+    try{out.push({line:i+1,run:parseLine(text,i+1,reads,sets)})}
+    catch(e){errors.push({line:i+1,msg:e.message})}
+  });
+  for(const v of reads)if(!sets.has(v.name)&&!errors.some(e=>e.line===v.line))
+    errors.push({line:v.line,msg:`${v.name} is never given a value. Check the spelling.`});
+  errors.sort((a,b)=>a.line-b.line);
+  const bad=new Set(errors.map(e=>e.line));
+  return{code:out.filter(o=>!bad.has(o.line)),errors};
+}
+function parseLine(text,line,reads,sets){
+  const toks=[],re=/\s*(?:(\d+\.?\d*|\.\d+)|([A-Za-z_]\w*)|(<=|>=|<>|!=|==|[-+*\/()<>=,]))/y;
+  let at=0;
+  while(at<text.length){
+    re.lastIndex=at;const m=re.exec(text);
+    if(!m){if(!text.slice(at).trim())break;throw Error(`"${text.slice(at).trim()[0]}" isn't part of the language.`)}
+    toks.push(m[1]?{n:+m[1]}:{t:(m[2]||m[3]).toUpperCase()});at=re.lastIndex;
+  }
+  // RANGE and CRASH use -1 for "nothing", so on their own they can't stand for true or false.
+  toks.forEach((k,i)=>{
+    if(k.t!=='RANGE'&&k.t!=='CRASH')return;
+    const a=toks[i-1]?.t,b=toks[i+1]?.t,c=toks[i+2]?.t;
+    if((['IF','AND','OR','NOT'].includes(a)&&['THEN','AND','OR'].includes(b))||(['=','==','<>','!='].includes(b)&&(c==='TRUE'||c==='FALSE')))
+      throw Error(`${k.t} is a number, and -1 means nothing. Test it with ${k.t}>=0 or ${k.t}=-1.`);
+  });
+  let p=0,depth=0;
+  const peek=()=>toks[p]?.t,isNum=()=>toks[p]?.n!==undefined;
+  const eat=t=>peek()===t&&(p++,true);
+  const show=()=>toks[p]?(toks[p].t??toks[p].n):'the end of the line';
+  const need=(t,why)=>{if(!eat(t))throw Error(why||`Expected ${t} but found ${show()}.`)};
+  const bin=(next,ops)=>()=>{let a=next();while(ops[peek()]){const f=ops[toks[p++].t],l=a,r=next();a=c=>f(l(c),r(c))}return a};
+  const atom=()=>{
+    if(++depth>60)throw Error('This line is too deeply nested.');
+    try{
+      if(isNum()){const n=toks[p++].n;return()=>n}
+      if(eat('-')){const a=atom();return c=>-a(c)}
+      if(eat('+'))return atom();
+      if(eat('NOT')){const a=atom();return c=>a(c)?0:1}
+      if(eat('(')){const a=expr();need(')','A closing ) is missing.');return a}
+      if(eat('RANDOM')){need('(','RANDOM needs a number, like RANDOM(360).');const a=expr();need(')','A closing ) is missing.');return c=>Math.floor(c.b.rnd()*Math.max(0,a(c)))}
+      if(eat('TRUE'))return()=>true;
+      if(eat('FALSE'))return()=>false;
+      const t=peek();
+      if(READ[t]){p++;const f=READ[t];return c=>f(c.r)}
+      if(t&&/^[A-Z_]/.test(t)&&!WORDS.has(t)){p++;reads.push({name:t,line});return c=>c.r.vars[t]??0}
+      throw Error(`Expected a number or reading but found ${show()}.`);
+    }finally{depth--}
+  };
+  const mul=bin(atom,{'*':(a,b)=>a*b,'/':(a,b)=>fin(a/b)});
+  const add=bin(mul,{'+':(a,b)=>a+b,'-':(a,b)=>a-b});
+  // Comparing with TRUE or FALSE asks whether a value is non-zero, for programs that keep yes/no values in their own variables.
+  const eq=(a,b)=>+(typeof a==='boolean'||typeof b==='boolean'?!!a===!!b:a===b),ne=(a,b)=>1-eq(a,b);
+  const cmp=bin(add,{'<':(a,b)=>+(a<b),'>':(a,b)=>+(a>b),'<=':(a,b)=>+(a<=b),'>=':(a,b)=>+(a>=b),'=':eq,'==':eq,'<>':ne,'!=':ne});
+  const and=bin(cmp,{AND:(a,b)=>a&&b?1:0}),expr=bin(and,{OR:(a,b)=>a||b?1:0});
+  const turn=rel=>{const a=expr();return c=>{c.r.turret=mod(Math.round(fin((rel?c.r.turret:0)+a(c))*10)/10)}};
+  const stmt=()=>{
+    if(++depth>20)throw Error('Too many IFs on one line.');
+    if(eat('IF')){const q=expr();need('THEN','An IF needs a THEN, like IF RANGE>0 THEN FIRE(RANGE).');const s=stmt(),o=eat('ELSE')?stmt():null;return c=>{if(q(c))s(c);else if(o)o(c)}}
+    if(eat('TURRET')){
+      if(eat('='))return turn(false);
+      if(peek()==='('&&['+','-'].includes(toks[p+1]?.t)){p++;const s=turn(true);need(')','A closing ) is missing.');return s}
+      return turn(peek()==='+'||peek()==='-');
+    }
+    if(peek()==='+'||peek()==='-')return turn(true);
+    if(isNum())return turn(false);
+    if(eat('PING')||eat('RADAR')){if(eat('('))need(')');return c=>c.b.ping(c.r)}
+    if(eat('FIRE')){need('(','FIRE needs a distance, like FIRE(RANGE).');const a=expr();need(')','A closing ) is missing.');return c=>c.b.fire(c.r,fin(a(c)))}
+    if(eat('MOVE')){need('(','MOVE needs a direction, like MOVE(180, 5).');const a=expr(),s=eat(',')?expr():()=>5;need(')','A closing ) is missing.');
+      return c=>{if(!c.r.go)c.r.go={dir:mod(fin(a(c))),speed:Math.min(5,Math.max(0,fin(s(c))))}}}
+    const t=peek();
+    if(t&&toks[p+1]?.t==='='){
+      if(READ[t]||WORDS.has(t))throw Error(READ[t]?`${t} is a reading, so a program can't set it.`:`${t} is part of the language, so it can't be a name.`);
+      if(/^[A-Z_]/.test(t)){p+=2;sets.add(t);const a=expr();return c=>{c.r.vars[t]=fin(+a(c))}}
+    }
+    throw Error(p>=toks.length?'This line stops too soon. Add an instruction at the end.':t==='ELSE'?'Put ELSE on the same line as its IF.':t==='THEN'?'There is a THEN without an IF.':`Don't know the instruction ${show()}.`);
+  };
+  const s=stmt();
+  if(p<toks.length)throw Error(`Didn't expect ${show()} here. Use one instruction per line.`);
+  return s;
+}
+// Programs saved before RANGE and CRASH used -1 for "nothing" tested for 0 instead. Version 2 is the current meaning.
+const LANG=2;
+function modernize(src){
+  const none=/(?<![-+*\/]\s*)\b(RANGE|CRASH)(\s*)(==?|<>|!=)(\s*)0(?![\d.])/gi;
+  return src.replace(none,'$1$2$3$4-1')
+    .replace(/\bCRASH(\s*)>(\s*)0(?![\d.])/gi,'CRASH$1>=$20')
+    .replace(/\bCRASH(\s*==?\s*)360(?![\d.])/gi,'CRASH$10')
+    .replace(/\b(RANGE|CRASH)\s*(==?\s*TRUE|(<>|!=)\s*FALSE)\b/gi,'$1>=0')
+    .replace(/\b(RANGE|CRASH)\s*(==?\s*FALSE|(<>|!=)\s*TRUE)\b/gi,'$1=-1')
+    .replace(/\bNOT\s+(RANGE|CRASH)(?=\s+(THEN|AND|OR)\b)/gi,'$1=-1')
+    .replace(/\b(IF|AND|OR)(\s+)(RANGE|CRASH)(?=\s+(THEN|AND|OR)\b)/gi,'$1$2$3>=0');
+}
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+class Battle{
+  constructor(programs,seed){
+    this.rnd=rng(seed);this.turn=0;this.shells=[];this.landed=[];this.over=false;this.winner=null;
+    this.robots=programs.map((code,id)=>({id,code,x:0,y:0,px:0,py:0,turret:Math.floor(this.rnd()*360),pt:0,range:-1,hp:CFG.hp,dealt:0,vars:Object.create(null),wait:0,crash:-1,face:0,died:0,beam:null}));
+    for(const r of this.robots){
+      for(let k=0;k<400;k++){r.x=10+Math.round(this.rnd()*80);r.y=10+Math.round(this.rnd()*80);
+        if(this.robots.every(o=>o.id>=r.id||Math.hypot(o.x-r.x,o.y-r.y)>(k<200?32:20)))break}
+      r.px=r.x;r.py=r.y;r.pt=r.turret;
+    }
+  }
+  ping(r){
+    if(r.pinged)return;r.pinged=true;let best=0;
+    for(const o of this.robots){
+      if(o===r||o.hp<=0)continue;
+      const dx=o.x-r.x,dy=o.y-r.y,d=Math.max(.1,Math.hypot(dx,dy));
+      const off=Math.abs(mod(Math.atan2(dx,-dy)/D2R-r.turret+180)-180);
+      const half=CFG.beam+(d>CFG.body?Math.asin(CFG.body/d)/D2R:180);
+      if(off<=half&&(!best||d<best))best=d;
+    }
+    r.range=best?Math.max(.1,Math.round(best*10)/10):-1;
+    r.beam={dir:r.turret,range:Math.max(0,r.range)};
+  }
+  fire(r,dist){
+    if(r.wait>0||dist<=0)return;r.wait=CFG.reload;
+    const dx=Math.sin(r.turret*D2R),dy=-Math.cos(r.turret*D2R);
+    const lim=(p,d)=>Math.abs(d)<1e-9?1e9:d>0?(100-p)/d:-p/d;
+    const d=Math.max(0,Math.min(dist,lim(r.x,dx),lim(r.y,dy)));
+    this.shells.push({x0:r.x,y0:r.y,x1:r.x+dx*d,y1:r.y+dy*d,t:0,T:Math.max(1,Math.ceil(d/CFG.shell)),own:r,d});
+  }
+  step(){
+    if(this.over)return;
+    this.turn++;this.landed=[];
+    const live=this.robots.filter(r=>r.hp>0);
+    for(const r of this.robots){r.px=r.x;r.py=r.y;r.pt=r.turret;r.beam=null;r.go=null;r.pinged=false;if(r.wait>0)r.wait--}
+    for(const r of live){const c={r,b:this};for(const l of r.code)l.run(c)}
+    for(let i=live.length-1;i>0;i--){const j=Math.floor(this.rnd()*(i+1));[live[i],live[j]]=[live[j],live[i]]}
+    for(const r of live)r.crash=-1;
+    for(const r of live){
+      if(!r.go||!r.go.speed)continue;
+      const cl=v=>Math.round(Math.min(100,Math.max(0,v))*100)/100;
+      const x=cl(r.x+Math.sin(r.go.dir*D2R)*r.go.speed),y=cl(r.y-Math.cos(r.go.dir*D2R)*r.go.speed);
+      r.face=r.go.dir;
+      const gap=o=>Math.hypot(o.x-x,o.y-y);
+      const hit=this.robots.filter(o=>o!==r&&o.hp>0&&gap(o)<CFG.body*2&&gap(o)<Math.hypot(o.x-r.x,o.y-r.y)).sort((a,b)=>gap(a)-gap(b))[0];
+      // Direction of the robot that was hit, 0 to 359.
+      if(hit)r.crash=mod(Math.round(Math.atan2(hit.x-r.x,r.y-hit.y)/D2R));else{r.x=x;r.y=y}
+    }
+    this.shells=this.shells.filter(s=>{
+      if(++s.t<s.T)return true;
+      this.landed.push(s);
+      for(const r of this.robots){
+        if(r.hp<=0)continue;
+        const d=Math.hypot(r.x-s.x1,r.y-s.y1);if(d>=CFG.blast)continue;
+        const hurt=Math.min(r.hp,Math.max(1,Math.round(d<=CFG.body?CFG.dmg:CFG.dmg*(CFG.blast-d)/(CFG.blast-CFG.body))));
+        r.hp-=hurt;if(r!==s.own)s.own.dealt+=hurt;
+        if(r.hp<=0)r.died=this.turn;
+      }
+      return false;
+    });
+    const left=this.robots.filter(r=>r.hp>0);
+    if(left.length<=1){this.over=true;this.winner=left[0]||null}
+    else if(this.turn>=CFG.limit){this.over=true;const m=Math.max(...left.map(r=>r.hp)),t=left.filter(r=>r.hp===m);this.winner=t.length===1?t[0]:null}
+  }
+}
+const STOCK=[
+{name:'Turnstile',color:'#d8342b',note:'stands still and sweeps',src:`# TURNSTILE: never moves.
+# Sweeps until it sees a robot, then
+# holds the turret there and fires.
+
+PING
+IF RANGE>0 THEN FIRE(RANGE) ELSE TURRET +14`},
+{name:'Nook',color:'#1f5fd0',note:'hides in a corner',src:`# NOOK: backs into the top left corner,
+# so it only has to watch a quarter circle.
+
+IF X>3 THEN MOVE(270)
+IF Y>3 THEN MOVE(0)
+
+PING
+IF RANGE>12 THEN FIRE(RANGE)
+IF RANGE=-1 THEN TURRET +5
+IF TURRET<85 OR TURRET>185 THEN TURRET 85`},
+{name:'Pendulum',color:'#1d8a4e',note:'patrols the bottom wall',src:`# PENDULUM: drives to the bottom wall, then
+# runs left and right along it.
+
+IF DIR=0 THEN DIR = 90
+IF X>90 THEN DIR = 270
+IF X<10 THEN DIR = 90
+IF Y<95 THEN MOVE(180)
+MOVE(DIR, 3)
+
+PING
+IF RANGE>12 THEN FIRE(RANGE)
+IF RANGE=-1 THEN TURRET +5
+IF TURRET>95 AND TURRET<265 THEN TURRET 265`},
+{name:'Bloodhound',color:'#7a3fc0',note:'chases what it sees',src:`# BLOODHOUND: finds a robot, runs it
+# down, then circles it while firing.
+
+PING
+IF RANGE>0 THEN FIRE(RANGE)
+IF RANGE>25 THEN MOVE(TURRET+30, 5)
+IF RANGE>0 THEN MOVE(TURRET+100, 5)
+IF RANGE=-1 THEN MOVE(TURRET, 5)
+IF RANGE=-1 THEN TURRET +12`},
+{name:'Jitterbug',color:'#26221d',note:'dodges at random',src:`# JITTERBUG: changes direction at random,
+# which makes it hard to hit.
+
+IF RANDOM(100)<15 THEN DIR = RANDOM(360)
+IF X<8 THEN DIR = 90
+IF X>92 THEN DIR = 270
+IF Y<8 THEN DIR = 180
+IF Y>92 THEN DIR = 0
+MOVE(DIR, 4)
+
+PING
+IF RANGE>12 THEN FIRE(RANGE)
+IF RANGE=-1 THEN TURRET -7`}];
+/*END*/
+</script>
+<script>
+{
+const $=id=>document.getElementById(id),el=(t,c)=>{const e=document.createElement(t);if(c)e.className=c;return e};
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,KEY='robotwar-v1';
+let bots,sel=0,battle,running=!calm,dur=200,last=0,frac=1,fx=[],marks=[],seriesId=0;
+
+$('rules').innerHTML=[
+ `Each turn a robot gets one ping, one move and one shot. Extra ones are ignored.`,
+ `All moves happen together at the end of the turn. Walls and other robots block the way, and running into a robot sets <code>CRASH</code> but does no damage.`,
+ `The cannon takes ${CFG.reload} turns to reload. <code>FIRE</code> does nothing until it's ready.`,
+ `Shells fly ${CFG.shell} units a turn, so distant robots may have moved on.`,
+ `A direct hit costs ${CFG.dmg} health. Damage fades to nothing ${CFG.blast} units away, and your own shells can hurt you.`,
+ `After ${CFG.limit} turns the healthiest robot wins.`].map(t=>`<li>${t}</li>`).join('');
+
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({bots,sel,v:LANG}))}catch{}};
+const fromSaved=d=>Array.isArray(d?.bots)&&d.bots.length===5&&d.bots.every(b=>typeof b?.src==='string'&&typeof b?.name==='string');
+
+/* saved robots: kept in this browser, and in the viewer's private Claude storage when the page has it.
+   A deleted robot leaves a marker so another device doesn't bring it back. */
+const LIB='robotwar-robots';
+const okBot=b=>b&&typeof b.id==='string'&&/^r[a-z0-9]+$/.test(b.id)&&typeof b.name==='string'&&typeof b.src==='string'&&Number.isFinite(b.at);
+const merge=(...lists)=>{const m=new Map();for(const b of lists.flat())if(okBot(b)&&(!m.has(b.id)||m.get(b.id).at<b.at))m.set(b.id,{id:b.id,name:b.name.slice(0,14),src:b.v===LANG?b.src:modernize(b.src),at:b.at,gone:!!b.gone,v:LANG});return[...m.values()]};
+const readLocal=()=>{try{const a=JSON.parse(localStorage.getItem(LIB));return Array.isArray(a)?a:[]}catch{return[]}};
+let lib=merge(readLocal()),cloud=null;
+const writeLocal=()=>{try{lib=merge(readLocal(),lib);localStorage.setItem(LIB,JSON.stringify(lib));return true}catch{return false}};
+const mine=()=>lib.filter(b=>!b.gone).sort((a,b)=>a.name.localeCompare(b.name));
+const rec=id=>id&&lib.find(b=>b.id===id&&!b.gone);
+const push=async b=>{if(!cloud)return false;try{await cloud.doc(b.id).set({...b});return true}catch{return false}};
+async function connect(){
+  try{
+    const use=window.claude?.use;if(!use)return;
+    const[db,user]=await Promise.all([use('db'),use('user')]);if(!db||!user)return;
+    const id=await user.id();if(!id)return;
+    const col=db.collection('data/users/'+id),snap=await col.get();
+    if(snap.metadata?.fromCache)return;
+    const far=snap.docs.map(d=>d.data()),had=new Map(far.map(b=>[b.id,b.at]));
+    lib=merge(lib,far);writeLocal();cloud=col;
+    for(const b of lib)if(!(had.get(b.id)>=b.at))await push(b);
+    fillLoad();buttons();
+  }catch{}
+}
+
+/* robot list */
+const rows=STOCK.map((s,i)=>{
+  const b=el('button','bot'),sw=el('span','sw'),nm=el('span','nm'),hp=el('span','hp'),f=el('i'),n=el('span','n');
+  sw.style.background=f.style.background=s.color;hp.append(f);b.append(sw,nm,hp,n);b.onclick=()=>choose(i);$('bots').append(b);return{b,nm,f,n};
+});
+const wins=STOCK.map(s=>{const w=el('div','win'),a=el('span'),t=el('div'),i=el('i'),n=el('b');i.style.background=s.color;t.append(i);w.append(a,t,n);$('wins').append(w);return{a,i,n}});
+function fillLoad(){
+  const opt=(v,t)=>{const o=el('option');o.value=v;o.textContent=t;return o},grp=(l,os)=>{const o=el('optgroup');o.label=l;o.append(...os);return o},m=mine();
+  $('preset').replaceChildren(opt('','Choose…'),...(m.length?[grp('Your robots',m.map(b=>opt(b.id,b.name)))]:[]),grp('Built-in robots',STOCK.map((b,i)=>opt(i,`${b.name}: ${b.note}`))));
+}
+
+const label=i=>bots[i].name.trim()||STOCK[i].name;
+function names(){rows.forEach((r,i)=>r.nm.textContent=label(i));wins.forEach((w,i)=>w.a.textContent=label(i))}
+const prev=Array(5).fill(null);
+function choose(i){
+  sel=i;rows.forEach((r,k)=>r.b.setAttribute('aria-pressed',k===i));
+  $('name').value=bots[i].name;$('src').value=bots[i].src;$('src').scrollTop=0;$('where').textContent='';$('del').textContent='Delete';lint();readout();save();
+  const p=prev[i];$('swap').hidden=!p;
+  if(p){$('swap').firstElementChild.textContent=`${label(i)} takes ${p.name}'s place in the arena.`;$('back').textContent='Bring back '+p.name}
+}
+/* put another robot in the selected slot, remembering the one it replaces */
+function swapIn(b){prev[sel]={...bots[sel],name:label(sel)};bots[sel]=b;names();choose(sel)}
+function buttons(){
+  const b=bots[sel],o=rec(b.id),same=o&&o.src===b.src&&o.name===b.name.trim();
+  $('save').disabled=!!same;$('save').textContent=same?'Saved':o?'Save changes':'Save robot';$('del').hidden=!o;
+}
+function lint(){
+  const src=$('src').value,{errors}=compile(src),bad=new Set(errors.map(e=>e.line));
+  $('gut').innerHTML=src.split('\n').map((_,i)=>bad.has(i+1)?`<b>${i+1}</b>`:`<span>${i+1}</span>`).join('')+'<span>&nbsp;</span>';
+  $('gut').scrollTop=$('src').scrollTop;
+  const e=$('errs');e.className=errors.length?'bad':'';
+  const changed=battle&&battle.srcs[sel].src!==src;
+  e.textContent=errors.length?`Line ${errors[0].line}: ${errors[0].msg}${errors.length>1?` (${errors.length-1} more)`:''} Lines with mistakes are skipped.`
+    :!compile(src).code.length?'No instructions yet, so this robot will sit still. Try PING on the first line.'
+    :/\bRANGE\s*==?\s*0(?![\d.])/i.test(src.replace(/(#|\/\/|').*$/gm,''))?'RANGE is -1 when the radar sees nothing, so RANGE=0 is never true. Use RANGE=-1.'
+    :changed?'Looks good. Start a new battle to use the changes.':'This is the code running now.';
+  $('undo').disabled=!changed;buttons();
+}
+function readout(){
+  if(!battle)return;
+  battle.robots.forEach((r,i)=>{const o=rows[i];o.f.style.width=r.hp+'%';o.n.textContent=r.hp;o.b.classList.toggle('dead',r.hp<=0)});
+  $('turn').textContent='Turn '+battle.turn;
+  const r=battle.robots[sel],f=n=>Math.round(n*10)/10;
+  $('live').replaceChildren(...[['X',r.x],['Y',r.y],['TURRET',r.turret],['RANGE',r.range],['HEALTH',r.hp],['CRASH',r.crash],...Object.entries(r.vars).slice(0,8)].map(([k,v])=>{const s=el('span');s.textContent=`${k} ${f(v)}`;return s}));
+}
+
+/* sound: everything is synthesized, so there are no audio files */
+/*SOUND*/
+function makeSounds(ac,out){
+  const len=ac.sampleRate*2|0,buf=ac.createBuffer(1,len,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+  const chain=(src,t,dur,peak,x,filter)=>{
+    const v=ac.createGain(),p=ac.createStereoPanner?.();let n=src;
+    if(filter){n.connect(filter);n=filter}n.connect(v);
+    if(p){p.pan.value=Math.max(-1,Math.min(1,(x-50)/70));v.connect(p);p.connect(out)}else v.connect(out);
+    v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(peak,t+.005);v.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    src.stop(t+dur+.02);
+  };
+  const noise=(t,x,type,f0,f1,dur,peak,q=.8)=>{const b=ac.createBufferSource(),f=ac.createBiquadFilter();b.buffer=buf;f.type=type;f.Q.value=q;
+    f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur);b.start(t,Math.random());chain(b,t,dur,peak,x,f)};
+  const tone=(t,x,wave,f0,f1,dur,peak,cut)=>{const o=ac.createOscillator();o.type=wave;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);
+    let f;if(cut){f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=cut}o.start(t);chain(o,t,dur,peak,x,f)};
+  /* explosion recordings, built once: crack, distorted blast, falling low end, rumble and crackling debris */
+  const blast=(secs,heavy)=>{
+    const R=ac.sampleRate,n=R*secs|0,b=ac.createBuffer(1,n,R),o=b.getChannelData(0);
+    let a1=0,a2=0,h=0,r1=0,r2=0,ph=0,sw=1,pop=0,pf=0,pk=0;
+    for(let i=0;i<n;i++){
+      const t=i/R,w=Math.random()*2-1;
+      const cut=(heavy?380:480)+5600*Math.exp(-t*(heavy?7:10)),k=1-Math.exp(-6.283*cut/R);
+      a1+=(w-a1)*k;a2+=(a1-a2)*k;
+      const kr=1-Math.exp(-6.283*260/R);r1+=(w-r1)*kr;r2+=(r1-r2)*kr;
+      if(i%900===0)sw=.55+Math.random()*.9;
+      ph+=6.283*(46+(heavy?95:120)*Math.exp(-t*11))/R;
+      if(Math.random()<26*Math.exp(-t*2.2)/R*(t>.09?1:0)){pop=.25+Math.random()*.6;pf=.15+Math.random()*.5}
+      pop*=1-26/R*8;const deb=pop*w*pf;
+      const body=a2/Math.sqrt(k)*2.6*Math.exp(-t*(heavy?2.6:4.6)),rum=r2*15*sw*Math.exp(-t*(heavy?1.5:2.7))*Math.min(1,t*14);
+      const v=Math.tanh(1.9*(w*1.3*Math.exp(-t*75)+body+rum*.5+Math.sin(ph)*.8*Math.exp(-t*(heavy?5:9))))+deb*.8;
+      h+=(v-h)*.0075;o[i]=(v-h)*Math.min(1,i/40)*Math.min(1,(n-i)/(R*.25));pk=Math.max(pk,Math.abs(o[i]));
+    }
+    for(let i=0;i<n;i++)o[i]*=.95/pk;return b;
+  };
+  const small=[blast(1.5),blast(1.5),blast(1.5)],big=[blast(3,true),blast(3,true)];let ringing=[];
+  const play=(set,t,x,peak)=>{
+    const b=ac.createBufferSource(),v=ac.createGain(),p=ac.createStereoPanner?.();b.buffer=set[Math.random()*set.length|0];b.playbackRate.value=.84+Math.random()*.3;
+    ringing=ringing.filter(e=>e>t);v.gain.value=peak/Math.sqrt(1+ringing.length*.5);ringing.push(t+.7);
+    b.connect(v);if(p){p.pan.value=Math.max(-1,Math.min(1,(x-50)/70));v.connect(p);p.connect(out)}else v.connect(out);b.start(t);
+  };
+  const S={
+    fire(t,x){const k=.9+Math.random()*.2;noise(t,x,'lowpass',2200*k,250,.17,.55);tone(t,x,'sine',210*k,60,.15,.6)},
+    boom(t,x){play(small,t,x,.75)},
+    clang(t,x){const k=.85+Math.random()*.35;for(const[f,a,l]of[[430,.2,.32],[1130,.13,.24],[1870,.08,.17],[2690,.05,.12]])tone(t,x,'triangle',f*k,f*k*.985,l,a);noise(t,x,'bandpass',2600,1800,.05,.3,1.5)},
+    clatter(t,x){for(let i=0;i<6;i++){const q=t+.08+i*.07+Math.random()*.06,f=900+Math.random()*2200;tone(q,x,'triangle',f,f*.97,.08,.18-.02*i);noise(q,x,'bandpass',f*1.4,f,.035,.24,3)}},
+    death(t,x){play(big,t,x,1.15);tone(t+.25,x,'sawtooth',340,38,1.2,.16,900);S.clatter(t+.3,x);S.clatter(t+.65,x)},
+    crash(t,x){tone(t,x,'triangle',170,70,.14,.45);noise(t,x,'bandpass',750,380,.12,.4,1.2);tone(t+.01,x,'triangle',610,590,.12,.08)},
+    blip(t,x){tone(t,x,'sine',940,940,.06,.13);tone(t+.07,x,'sine',1410,1410,.09,.11)},
+    start(t){tone(t,50,'sawtooth',196,196,.2,.3,1100);tone(t+.26,50,'sawtooth',294,294,.36,.32,1300)},
+    win(t){[392,523,659,784].forEach((f,i)=>{tone(t+i*.13,50,'square',f,f,i===3?.6:.16,.12,2400);tone(t+i*.13,50,'triangle',f/2,f/2,i===3?.6:.16,.2)})},
+    draw(t){[392,330,262].forEach((f,i)=>tone(t+i*.2,50,'square',f,f,.3,.24,1800))}
+  };return S;
+}
+/*ENDSOUND*/
+const VOL='robotwar-volume',vol=$('vol');let ac=null,master=null,sounds=null;
+try{const v=localStorage.getItem(VOL);if([...vol.options].some(o=>o.value===v))vol.value=v}catch{}
+/* browsers allow sound only after the player has clicked or pressed a key */
+function wake(){
+  if(!+vol.value)return;
+  try{
+    if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+      ac=new C();master=ac.createGain();const c=ac.createDynamicsCompressor();c.threshold.value=-14;c.ratio.value=8;master.gain.value=+vol.value;master.connect(c);c.connect(ac.destination);sounds=makeSounds(ac,master)}
+    if(ac.state!=='running')ac.resume().catch(()=>{});
+  }catch{ac=null}
+}
+for(const e of['pointerup','click','keydown'])addEventListener(e,wake,true);
+const sfx=(name,x,delay=0)=>{if(sounds&&ac.state==='running'&&+vol.value)sounds[name](ac.currentTime+.005+delay/1000,x)};
+vol.onchange=()=>{try{localStorage.setItem(VOL,vol.value)}catch{}wake();if(master)master.gain.value=+vol.value;sfx('boom',50)};
+/* one turn's worth of sound, with landings timed to when the shells arrive */
+function hear(was){
+  const wait=calm?0:dur;
+  for(const s of[...battle.shells,...battle.landed])if(s.t===1)sfx('fire',s.x0);
+  for(const s of battle.landed)sfx('boom',s.x1,wait);
+  let clangs=0;
+  battle.robots.forEach((r,i)=>{
+    if(r.ph>0&&r.hp<=0)sfx('death',r.x,wait);
+    else if(r.hp<r.ph){if(clangs++<2)sfx('clang',r.x,wait+15);if((r.ph>66&&r.hp<=66)||(r.ph>33&&r.hp<=33))sfx('clatter',r.x,wait)}
+    if(r.crash>=0&&was[i].crash<0&&r.hp>0)sfx('crash',r.x,wait*.6);
+  });
+  const me=battle.robots[sel];if(me.hp>0&&me.range>0&&was[sel].range<0)sfx('blip',me.x);
+}
+
+/* battle control */
+const programs=()=>bots.map(b=>compile(b.src).code);
+function newBattle(){
+  battle=new Battle(programs(),Math.random()*2**32);battle.srcs=bots.map(b=>({...b}));
+  fx=[];marks=[];litter=[];turnBy=[];frac=1;$('banner').hidden=true;readout();lint();setRun(true);
+}
+function setRun(v){running=v;last=0;$('play').textContent=v?'Pause':battle?.over?'Play again':'Start'}
+function advance(now){
+  for(const r of battle.robots)r.ph=r.hp;
+  const was=battle.robots.map(r=>({crash:r.crash,range:r.range}));
+  battle.step();frac=0;hear(was);
+  for(const r of battle.robots){odo[r.id]=(odo[r.id]||0)+Math.hypot(r.x-r.px,r.y-r.py);
+    const n=[66,33,0].filter(t=>r.ph>t&&r.hp<=t).length;if(n)shed(r,now+(calm?0:dur),r.hp<=0?9:n*4)}
+  for(const s of battle.landed){fx.push({x:s.x1,y:s.y1,at:now+(calm?0:dur)});marks.push(s);if(marks.length>60)marks.shift()}
+  readout();
+}
+function finish(){
+  if(!$('banner').hidden)return;
+  $('banner').textContent=battle.winner?label(battle.winner.id)+' wins':'Nobody wins. It\'s a draw.';
+  $('banner').hidden=false;setRun(false);sfx(battle.winner?'win':'draw',50,350);
+}
+$('play').onclick=()=>{if(battle.over){newBattle();sfx('start',50)}else setRun(!running)};
+$('step').onclick=()=>{if(battle.over)return;setRun(false);advance(performance.now())};
+$('fresh').onclick=()=>{newBattle();sfx('start',50)};
+$('deploy').onclick=()=>{newBattle();sfx('start',50);if(innerWidth<=900)$('cv').scrollIntoView({block:'center',behavior:calm?'auto':'smooth'})};
+$('speed').onchange=e=>dur=+e.target.value;
+$('src').oninput=()=>{bots[sel].src=$('src').value;lint();save()};
+$('src').onscroll=()=>$('gut').scrollTop=$('src').scrollTop;
+$('name').oninput=()=>{bots[sel].name=$('name').value;names();buttons();save()};
+$('preset').onchange=e=>{const v=e.target.value,o=rec(v)||STOCK[v];e.target.value='';if(o)swapIn({name:o.name,src:o.src,...(o.id?{id:o.id}:{})})};
+$('undo').onclick=()=>{bots[sel]={...battle.srcs[sel]};prev[sel]=null;names();choose(sel)};
+$('back').onclick=()=>{const p=prev[sel];prev[sel]=null;bots[sel]=p;names();choose(sel)};
+$('make').onclick=()=>{
+  const used=new Set([...mine(),...bots].map(b=>b.name.trim().toLowerCase()));let n=1;while(used.has('robot '+n))n++;
+  swapIn({name:'Robot '+n,src:'# Your program runs once every turn.\n\n'});
+  $('name').focus();$('name').select();
+};
+$('save').onclick=async()=>{
+  const b=bots[sel],name=label(sel),low=name.toLowerCase(),say=t=>$('where').textContent=t,slot=sel;
+  if(STOCK.some(s=>s.name.toLowerCase()===low)||mine().some(o=>o.id!==b.id&&o.name.toLowerCase()===low)){
+    say(`There's already a robot called ${name}. Give this one a new name, then save.`);$('name').focus();$('name').select();return}
+  if(!rec(b.id))b.id='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  b.name=$('name').value=name;
+  const o={id:b.id,name,src:b.src,at:Date.now(),gone:false,v:LANG};
+  lib=merge(lib.filter(x=>x.id!==o.id),[o]);const local=writeLocal();names();fillLoad();buttons();save();
+  say('Saving…');const far=await push(o);if(slot!==sel)return;
+  say(far?`${name} is saved privately to your Claude account. Find it under Load a robot.`
+    :local?`${name} is saved in this browser. Find it under Load a robot.`
+    :`This browser won't store robots. Copy the code to keep ${name}.`);
+};
+$('del').onclick=async()=>{
+  const d=$('del'),o=rec(bots[sel].id);if(!o)return;
+  if(d.textContent==='Delete'){d.textContent='Delete for good?';setTimeout(()=>d.textContent='Delete',4000);return}
+  d.textContent='Delete';const x={id:o.id,name:o.name,src:'',at:Date.now(),gone:true,v:LANG};
+  lib=merge(lib.filter(b=>b.id!==o.id),[x]);writeLocal();bots.forEach(b=>{if(b.id===o.id)delete b.id});
+  fillLoad();buttons();save();$('where').textContent=`${o.name} is deleted from your robots. It stays in the arena until you replace it.`;await push(x);
+};
+for(const t of['PING','IF RANGE>0 THEN FIRE(RANGE)','IF RANGE>0 THEN FIRE(RANGE) ELSE TURRET +7','MOVE(90, 5)','IF RANGE=-1 AND X<5 THEN MOVE(90,5) ELSE MOVE(180,5)']){
+  const b=el('button');b.textContent=t;$('src').closest('.ed').querySelector('.chips').append(b);
+  b.onclick=()=>{const a=$('src'),v=a.value;let e=v.indexOf('\n',a.selectionEnd);if(e<0)e=v.length;
+    const ls=v.lastIndexOf('\n',e-1)+1,put=(v.slice(ls,e).trim()?'\n':'')+t;
+    a.setRangeText(put,e,e,'end');a.dispatchEvent(new Event('input'));a.focus()};
+}
+$('copy').onclick=async()=>{let ok=true;try{await navigator.clipboard.writeText($('src').value)}catch{ok=false;$('src').select()}
+  $('copy').textContent=ok?'Copied':'Selected';setTimeout(()=>$('copy').textContent='Copy',1500)};
+
+/* 100 battles, run in slices so the page stays responsive */
+function series(){
+  const id=++seriesId,progs=programs(),tally=Array(5).fill(0);let n=0,draws=0;$('run100').disabled=true;
+  const slice=()=>{
+    if(id!==seriesId)return;const t=performance.now();
+    while(n<100&&performance.now()-t<12){const b=new Battle(progs,Math.random()*2**32);while(!b.over)b.step();b.winner?tally[b.winner.id]++:draws++;n++}
+    const top=Math.max(1,...tally);
+    wins.forEach((w,i)=>{w.i.style.width=tally[i]/top*100+'%';w.n.textContent=tally[i]});
+    $('snote').textContent=n<100?`${n} of 100 fought`:draws?`${draws} ended in a draw.`:'';
+    if(n<100)setTimeout(slice,0);else $('run100').disabled=false;
+  };slice();
+}
+$('run100').onclick=series;
+
+/* drawing */
+const cv=$('cv'),g=cv.getContext('2d');let S=1,W=0;
+const PAD=7,px=v=>(v+PAD)*S;
+const fit=()=>{const w=cv.clientWidth,d=Math.min(2,devicePixelRatio||1);cv.width=cv.height=Math.round(w*d);W=cv.width;S=W/(100+PAD*2)};
+const ro=new ResizeObserver(fit);ro.observe(cv);
+const circle=(x,y,r)=>{g.beginPath();g.arc(x,y,Math.max(0,r),0,7)};
+const box=(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,r)};
+function floor(){
+  g.fillStyle='#5a4c3a';g.fillRect(0,0,W,W);
+  g.save();g.beginPath();g.rect(0,0,W,W);g.clip();g.fillStyle='#f4b92f';
+  for(let i=-1;i<30;i++){g.beginPath();const a=i*W/14;g.moveTo(a,0);g.lineTo(a+W/28,0);g.lineTo(a+W/28-W,W);g.lineTo(a-W,W);g.fill()}g.restore();
+  g.fillStyle='#1f1a14';g.fillRect(S*1.6,S*1.6,W-S*3.2,W-S*3.2);
+  g.fillStyle='#cbc4b4';g.fillRect(S*2.4,S*2.4,W-S*4.8,W-S*4.8);
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++)if((i+j)%2){g.fillStyle='#c2baa8';g.fillRect(px(i*25),px(j*25),25*S,25*S)}
+  g.strokeStyle='#a89f8b';g.lineWidth=S*.25;g.strokeRect(px(0),px(0),100*S,100*S);
+  g.fillStyle='#6d6352';g.font=`500 ${S*2.6}px Saira,sans-serif`;g.textBaseline='middle';
+  for(const v of[25,50,75]){g.textAlign='center';g.fillText(v,px(v),px(-2.4));g.fillText(v,px(-2.4),px(v))}
+  for(const m of marks){g.fillStyle='#1f1a1418';circle(px(m.x1),px(m.y1),S*4);g.fill();g.fillStyle='#1f1a1426';circle(px(m.x1),px(m.y1),S*2);g.fill()}
+}
+/* Scrapyard bruisers. Shapes face up in a box about 80 wide; hull and turret turn separately. */
+const INK='#1f1a14',P=d=>new Path2D(d);
+const paint=(path,fill,w=2.5,line=INK)=>{if(fill){g.fillStyle=fill;g.fill(path)}if(w){g.strokeStyle=line;g.lineWidth=w;g.stroke(path)}};
+const dots=a=>P(a.map(([x,y])=>`M${x+2} ${y}a2 2 0 1 1-4 0a2 2 0 1 1 4 0`).join(''));
+const WHEELS=[[-32,-26],[32,-26],[-34,28],[34,28]];
+const TINT=[['#d8342b','#9c1f18','#ea6257'],['#1f5fd0','#153f8c','#5b8ce8'],['#1d8a4e','#115a32','#4fb57c'],['#7a3fc0','#4f2585','#a377dc'],['#3b352d','#191611','#6b6254']],DEAD=['#6b6457','#4a443b','#7d7567'];
+const ART={
+  frame:P('M-27-34L25-38L28 38L-24 42Z'),
+  plate:P('M-24-31L4-34L2 6L-23 4Z'),hole:P('M-24-31L-8-32L-12-20L-3-14L-14-4L-23 4Z'),side:P('M6 8L25 4L26 35L4 37Z'),bare:P('M-22 9L0 10L0 37L-21 39Z'),
+  rivets:dots([[-20,-27],[0,-29],[-19,0],[9,12],[22,9],[9,33],[22,31],[-18,13],[-4,14],[-17,35]]),
+  ribs:P('M-20-24L2-26M-20-12L2-13M-10-31L-9 4'),
+  saw:P(Array.from({length:10},(_,i)=>{const a=i*Math.PI/5,b=a+.42;return`${i?'L':'M'}${20*Math.sin(a)} ${-20*Math.cos(a)}L${13*Math.sin(b)} ${-13*Math.cos(b)}`}).join('')+'Z'),hub:P('M5 0A5 5 0 1 1-5 0A5 5 0 1 1 5 0'),
+  barrel:P('M-7-62H7V-8H-7Z'),bands:P('M-7-46h14M-7-30h14'),muzzle:P('M-10-70H10V-58H-10Z'),
+  dome:P('M17 0A17 17 0 1 1-17 0A17 17 0 1 1 17 0'),eye:P('M0-5A5 5 0 1 1-10-5A5 5 0 1 1 0-5'),cross:P('M4-9l8 8m0-8l-8 8'),shine:P('M-13 3A13 13 0 0 1-9-10'),
+  rams:[
+    [['M-28-38L-22-54L-15-39L-8-56L-1-40L6-56L13-41L21-54L27-40Z','#cfc8b6']],
+    [['M-38-38Q0-62 38-38L36-48Q0-72-36-48Z','#ffc93c'],['M-22-46l-2-9M-8-50l-1-10M8-50l1-10M22-46l2-9',0]],
+    [['M-24-37L-19-66L-12-38Z','#cfc8b6'],['M-7-38L0-70L7-38Z','#e4e0d5'],['M12-38L19-66L24-37Z','#cfc8b6']],
+    [['M-30-34Q-40-58-14-68Q-20-52-12-38Z','#cfc8b6'],['M30-34Q40-58 14-68Q20-52 12-38Z','#cfc8b6']],
+    [['M-34-44H34V-54H-34Z','#a7a08f'],['M-20-44V-36M20-44V-36M-12-54V-44M12-54V-44',0]]].map(a=>a.map(([d,c])=>[P(d),c])),
+  bits:[P('M-6-5L5-7L7 4L-3 7Z'),P('M-7-2H7V2H-7Z'),P('M0-6L6 5L-6 4Z')]
+};
+let litter=[],turnBy=[],odo=[],spin=0,tick=16;
+const shownHp=(r,f)=>f<1&&r.ph!==undefined?r.ph:r.hp;
+function robot(r,f,now){
+  const hp=shownHp(r,f),gone=hp<=0,x=px(r.px+(r.x-r.px)*f),y=px(r.py+(r.y-r.py)*f),k=S*.122,c=gone?DEAD:TINT[r.id],A=ART;
+  const ta=(r.pt+(mod(r.turret-r.pt+180)-180)*f)*D2R;
+  turnBy[r.id]??=r.face;turnBy[r.id]=mod(turnBy[r.id]+(mod(r.face-turnBy[r.id]+180)-180)*(calm?1:Math.min(1,tick/110)));
+  const fa=turnBy[r.id]*D2R,roll=((odo[r.id]||0)-Math.hypot(r.x-r.px,r.y-r.py)*(1-f))*8;
+  g.lineJoin='round';g.lineCap='butt';
+  g.save();g.translate(x+S*.8,y+S*1.2);g.rotate(fa);g.scale(k,k);g.fillStyle='#1f1a1445';box(-44,-48,88,96,14);g.fill();g.restore();
+  g.save();g.translate(x,y);g.rotate(fa);g.scale(r.id%2?-k:k,k);
+  for(const[wx,wy]of WHEELS){g.fillStyle='#2f2a23';box(wx-10,wy-17,20,34,5);g.fill();g.strokeStyle='#75694f';g.lineWidth=2.5;g.beginPath();
+    for(let i=0;i<4;i++){const q=wy-15+mod(i*90+roll*12)/360*30;g.moveTo(wx-9,q);g.lineTo(wx+9,q)}g.stroke();g.strokeStyle=INK;g.lineWidth=2;box(wx-10,wy-17,20,34,5);g.stroke()}
+  paint(A.frame,gone?'#4d4436':'#8a6a4a');
+  if(hp>66)paint(A.plate,c[0],2);else{paint(A.plate,'#3a332a',2);paint(A.ribs,0,2.5,'#75694f');paint(A.hole,c[0],2)}
+  paint(A.side,c[1],2);paint(A.bare,gone?'#6b6457':'#a7a08f',2);g.fillStyle=INK;g.fill(A.rivets);
+  if(hp>33)for(const[d,col]of A.rams[r.id])paint(d,col,2.5);
+  if(!gone){g.save();g.translate(21,-4);g.rotate(spin);paint(A.saw,'#e4e0d5',2);paint(A.hub,c[0],2);g.restore()}
+  g.restore();
+  g.save();g.translate(x,y);g.rotate(ta+(gone?.7:0));g.scale(k,k);
+  paint(A.barrel,'#6f675a');paint(A.bands,0,3);paint(A.muzzle,'#4d463b');paint(A.dome,c[2]);paint(A.shine,0,3,'#ffffff90');paint(A.eye,gone?'#3a342b':'#ffd15c',2);paint(A.cross,0,3);
+  g.restore();
+  if(hp<=33)for(let i=0;i<3;i++){const q=calm?i/3:(now/1500+i/3+r.id*.17)%1;g.globalAlpha=(gone?.34:.5)*(1-q);g.fillStyle='#2f2a23';circle(x+S*(1+q*2.2)*(i%2?-.5:.6),y-S*(1+q*7),S*(1+q*2));g.fill()}
+  g.globalAlpha=1;if(gone)return;
+  const w=S*10,below=r.y<13,hy=below?y+S*7.4:y-S*9;
+  g.fillStyle=INK;g.fillRect(x-w/2-1,hy-1,w+2,S*1.2+2);g.fillStyle='#fff6dc';g.fillRect(x-w/2,hy,w*hp/100,S*1.2);
+  g.font=`700 ${Math.max(S*2.7,W/cv.clientWidth*11)}px Saira,sans-serif`;g.textBaseline=below?'top':'bottom';
+  const t=label(r.id),tw=g.measureText(t).width/2;g.textAlign='center';g.fillStyle=INK;
+  g.fillText(t,Math.min(W-tw-S*3,Math.max(tw+S*3,x)),below?hy+S*1.8:hy-S*.4);
+}
+/* broken parts fly out, then stay on the floor */
+function shed(r,at,n){for(let i=0;i<n;i++){const a=Math.random()*7,d=4+Math.random()*7;
+  litter.push({x:r.x,y:r.y,tx:Math.min(103,Math.max(-3,r.x+Math.cos(a)*d)),ty:Math.min(103,Math.max(-3,r.y+Math.sin(a)*d)),a:Math.random()*7,c:i%3?i%2?'#a7a08f':'#8a6a4a':TINT[r.id][0],b:i%3,at})}
+  if(litter.length>120)litter.splice(0,litter.length-120)}
+function scraps(now,flying){
+  for(const s of litter){const q=calm?1:Math.min(1,(now-s.at)/480);if(q<0||(q<1)!==flying)continue;const e=1-(1-q)**2,h=Math.sin(q*Math.PI)*S*4;
+    g.save();g.translate(px(s.x+(s.tx-s.x)*e),px(s.y+(s.ty-s.y)*e)-h);g.rotate(s.a+e*6);g.scale(S*.13,S*.13);paint(ART.bits[s.b],s.c,2);g.restore()}
+}
+function draw(now){
+  const f=calm?1:Math.min(1,frac);floor();scraps(now,false);
+  for(const r of battle.robots)if(r.beam&&r.hp>0){
+    const b=r.beam,len=(b.range||145)*S,a=(b.dir-90)*D2R,h=(CFG.beam+1)*D2R,x=px(r.px),y=px(r.py);
+    g.save();g.beginPath();g.rect(px(0),px(0),100*S,100*S);g.clip();g.globalAlpha=(b.range?.34:.13)*(r.id===sel?1.4:1);g.fillStyle=STOCK[r.id].color;
+    g.beginPath();g.moveTo(x,y);g.arc(x,y,len,a-h,a+h);g.fill();g.restore();
+  }
+  for(const r of[...battle.robots].sort((a,b)=>(shownHp(a,f)>0)-(shownHp(b,f)>0)))robot(r,f,now);
+  scraps(now,true);
+  for(const s of[...battle.shells,...battle.landed]){
+    const k=(s.t-1+f)/s.T;if(k>=1)continue;
+    const x=px(s.x0+(s.x1-s.x0)*k),y=px(s.y0+(s.y1-s.y0)*k),h=Math.sin(k*Math.PI)*S*Math.min(9,s.d*.2);
+    g.fillStyle='#1f1a1450';circle(x,y,S*.9);g.fill();g.fillStyle='#1f1a14';circle(x,y-h,S*1.15);g.fill();g.fillStyle='#fff6dc';circle(x-S*.3,y-h-S*.35,S*.35);g.fill();
+  }
+  fx=fx.filter(e=>now-e.at<520);
+  for(const e of fx){const k=(now-e.at)/520;if(k<0)continue;
+    const x=px(e.x),y=px(e.y),R=S*CFG.blast*(1-(1-k)**3);g.globalAlpha=1-k;
+    g.fillStyle='#e8501c';circle(x,y,R);g.fill();g.fillStyle='#ffd15c';circle(x,y,R*.66);g.fill();g.fillStyle='#fff';circle(x,y,R*.32*(1-k));g.fill();
+    g.fillStyle='#1f1a14';for(let i=0;i<7;i++){const a=i*.9+e.x;circle(x+Math.cos(a)*R*1.15,y+Math.sin(a)*R*1.15,S*.6*(1-k));g.fill()}g.globalAlpha=1}
+}
+function frame(now){
+  const dt=last?Math.min(100,now-last):0;last=now;
+  if(frac<1)frac=Math.min(1,frac+dt/dur);
+  else if(calm)frac=1;
+  if(battle.over){if(frac>=1)finish()}
+  else if(running&&frac>=1)advance(now);
+  tick=dt||16;if(!calm&&!battle.over&&running)spin+=dt*.012;
+  if(W)draw(now);requestAnimationFrame(frame);
+}
+function start(d){
+  if(!fromSaved(d)){try{d=JSON.parse(localStorage.getItem(KEY))}catch{d=null}}
+  bots=STOCK.map((s,i)=>fromSaved(d)?{name:d.bots[i].name.slice(0,14),src:d.v===LANG?d.bots[i].src:modernize(d.bots[i].src),...(typeof d.bots[i].id==='string'?{id:d.bots[i].id}:{})}:{name:s.name,src:s.src});
+  sel=fromSaved(d)&&d.sel>=0&&d.sel<5?d.sel|0:0;
+  fillLoad();names();newBattle();choose(sel);if(calm)setRun(false);fit();series();requestAnimationFrame(frame);connect();
+}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({bots,sel,v:LANG}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>
